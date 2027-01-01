@@ -4,6 +4,17 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { StockItem } from "@/components/SearchStock";
 
+function excelFileName(tag: string): string {
+  const safeTag =
+    tag
+      .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, "-")
+      .trim() || "tag";
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${safeTag}-${date}.xlsx`;
+}
+
 export function BrowseStock() {
   const [tags, setTags] = useState<string[]>([]);
   const [tagsLoading, setTagsLoading] = useState(true);
@@ -90,6 +101,25 @@ export function BrowseStock() {
       setError(e instanceof Error ? e.message : "Delete failed");
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const downloadExcel = async () => {
+    if (!activeTag || items.length === 0) return;
+    setError(null);
+    try {
+      const XLSX = await import("xlsx");
+      const rows: (string | number)[][] = [
+        ["Series", "Left"],
+        ...items.map((item) => [item.series, item.closing]),
+      ];
+      const sheet = XLSX.utils.aoa_to_sheet(rows);
+      sheet["!cols"] = [{ wch: 28 }, { wch: 10 }];
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, sheet, "Stock");
+      XLSX.writeFile(workbook, excelFileName(activeTag));
+    } catch {
+      setError("Could not create the Excel file. Please try again.");
     }
   };
 
@@ -191,6 +221,8 @@ export function BrowseStock() {
         </p>
       )}
 
+      {(items.length > 0 || activeTag) && (
+      <div className="flex flex-wrap items-center gap-2">
       {items.length > 0 && (
         <p className="inline-flex items-center gap-2 rounded-full border border-blue-200/80 bg-white px-3 py-1.5 text-sm font-medium text-blue-900 shadow-sm">
           <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-sm" aria-hidden />
@@ -206,6 +238,30 @@ export function BrowseStock() {
           )}
           {items.length >= 400 ? " (first 400)" : ""}
         </p>
+      )}
+      {activeTag && (
+        <button
+          type="button"
+          onClick={() => void downloadExcel()}
+          disabled={loading || deletingId !== null || items.length === 0}
+          className="inline-flex items-center gap-1.5 rounded-full border-2 border-blue-200 bg-white px-4 py-1.5 text-sm font-semibold text-blue-900 shadow-sm transition hover:border-sky-300 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <svg
+            className="h-4 w-4 text-emerald-600"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M10 3v9m0 0 3.5-3.5M10 12 6.5 8.5M4 15.5h12" />
+          </svg>
+          Download Excel
+        </button>
+      )}
+      </div>
       )}
 
       {items.length > 0 && (
